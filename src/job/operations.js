@@ -4,13 +4,13 @@ export const MODES = { fill: 'Engrave (fill)', score: 'Score (line)', cut: 'Cut 
 export const MODE_ORDER = { fill: 0, score: 1, cut: 2 }; // engrave first, cut last so parts don't move
 
 let seq = 1;
-export const newOp = (o = {}) => ({ id: seq++, name: 'Operation', mode: 'score', layer: null, power: 200, speed: 100, passes: 1, interval: 0.1, enabled: true, ...o });
+export const newOp = (o = {}) => ({ id: seq++, name: 'Operation', mode: 'score', layer: null, power: 200, speed: 6000, passes: 1, interval: 0.1, enabled: true, ...o });
 
 export function defaultOps() {
   return [
-    newOp({ name: 'Engrave', mode: 'fill', power: 1000, speed: 100, passes: 1, interval: 0.1 }),
-    newOp({ name: 'Score', mode: 'score', power: 200, speed: 100, passes: 1 }),
-    newOp({ name: 'Cut', mode: 'cut', power: 1000, speed: 100, passes: 3 }),
+    newOp({ name: 'Engrave', mode: 'fill', power: 1000, speed: 6000, passes: 1, interval: 0.1 }),
+    newOp({ name: 'Score', mode: 'score', power: 200, speed: 6000, passes: 1 }),
+    newOp({ name: 'Cut', mode: 'cut', power: 1000, speed: 6000, passes: 3 }),
   ];
 }
 
@@ -46,8 +46,7 @@ export function suggestLayers(layers, ops) {
 /** Human-readable problems with one operation's settings. */
 export function opWarnings(op, { maxRate = 10000, sMax = 1000 } = {}) {
   const w = [];
-  const feed = op.speed * 60;
-  if (feed > maxRate) w.push(`Speed ${op.speed} mm/s is above the machine limit of ${(maxRate / 60).toFixed(0)} mm/s ($110); it will be capped`);
+  if (op.speed > maxRate) w.push(`Speed ${op.speed} mm/min is above the machine limit of ${maxRate} mm/min ($110); it will be capped`);
   if (op.power > sMax) w.push(`Power S${op.power} is above the maximum S${sMax} ($30); it will be capped`);
   if (op.power <= 0) w.push('Power is 0: this will not mark the material');
   if (!(op.speed > 0)) w.push('Speed must be above 0');
@@ -56,11 +55,11 @@ export function opWarnings(op, { maxRate = 10000, sMax = 1000 } = {}) {
 
 export function loadOps(storage = globalThis.localStorage) {
   try {
-    const raw = JSON.parse(storage.getItem('webgrbl.ops.v1'));
+    const raw = JSON.parse(storage.getItem('webgrbl.ops.v2'));
     if (Array.isArray(raw) && raw.length) return raw.map((o) => newOp(o));
   } catch { /* no saved ops */ }
   return defaultOps();
 }
 export function saveOps(ops, storage = globalThis.localStorage) {
-  try { storage.setItem('webgrbl.ops.v1', JSON.stringify(ops.map(({ id, ...rest }) => rest))); } catch { /* storage unavailable */ }
+  try { storage.setItem('webgrbl.ops.v2', JSON.stringify(ops.map(({ id, ...rest }) => rest))); } catch { /* storage unavailable */ }
 }

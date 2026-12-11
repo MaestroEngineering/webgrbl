@@ -47,6 +47,11 @@
   .swatch { display:inline-block; width:.9rem; height:.9rem; border-radius:50%; border:1px solid #555; }
   .opwarn { color:#e9a23b; font-size:.85rem; }
   .warn { color:#e9a23b; }
+  .progrow { display:flex; align-items:center; gap:.6rem; margin:.4rem 0 .2rem; }
+  #jobprogress { flex:1; height:1rem; accent-color:#4fc3f7; }
+  body.running .lockable { pointer-events:none; opacity:.55; }
+  body.running #canvaswrap::after { content:'Locked while the job runs'; position:absolute; top:.4rem; left:.6rem; color:#e9a23b; font-size:.8rem; }
+  #canvaswrap { position:relative; }
   #jobsummary { margin-top:.4rem; font-size:.9rem; }
 </style>
 </head>
@@ -114,12 +119,12 @@
   <section>
     <h2>Canvas <span class="dim" style="text-transform:none;letter-spacing:0">· drag objects to move, drag corner handles to scale, wheel to zoom, drag empty space to pan, double-click to fit</span></h2>
     <div class="row">
-      <button id="import" class="primary">Import files…</button>
+      <button id="import" class="primary lockable">Import files…</button>
       <input id="filepick" type="file" multiple accept=".dxf,.svg,image/*" hidden>
       <span class="dim" id="importmsg">DXF, SVG and images (PNG/JPG). You can also drop files on the canvas.</span>
     </div>
-    <div id="canvaswrap"><canvas id="bedcanvas"></canvas></div>
-    <div class="objs">
+    <div id="canvaswrap" class="lockable"><canvas id="bedcanvas"></canvas></div>
+    <div class="objs lockable">
       <div id="objlist"></div>
       <div id="props" class="props" hidden>
         <label>X <input id="px_" type="number" step="0.1"></label>
@@ -137,9 +142,9 @@
 
   <section style="margin-top:1rem" id="jobsec">
     <h2>Job <span class="dim" style="text-transform:none;letter-spacing:0">· each operation burns one colour layer; engrave runs first, cut last</span></h2>
-    <div id="ops"></div>
+    <div id="ops" class="lockable"></div>
     <div class="row">
-      <button id="addop">+ Add operation</button>
+      <button id="addop" class="lockable">+ Add operation</button>
       <label class="dim"><input type="checkbox" id="showpath"> Show toolpath on canvas</label>
     </div>
     <div class="row">
@@ -149,6 +154,7 @@
       <button id="runjob" class="primary" disabled>Run job</button>
       <button id="abortjob" class="danger" disabled>Abort</button>
     </div>
+    <div class="progrow"><progress id="jobprogress" max="1" value="0" hidden></progress><span id="jobpct" class="dim"></span></div>
     <div id="jobstatus" class="dim"></div>
     <div id="jobsummary"></div>
   </section>

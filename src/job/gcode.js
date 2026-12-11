@@ -178,9 +178,9 @@ export function generateJob({ objects, ops, bed, origin = [0, 0], maxRate = 1000
   const opStats = [];
   for (const op of active) {
     const s = Math.max(0, Math.min(sMax, Math.round(op.power)));
-    const requested = Math.round(op.speed * 60);
+    const requested = Math.round(op.speed);
     const feed = Math.max(1, Math.min(requested, maxRate));
-    if (requested > maxRate) warnings.push(`"${op.name}": speed capped to ${(maxRate / 60).toFixed(0)} mm/s (machine limit)`);
+    if (requested > maxRate) warnings.push(`"${op.name}": speed capped to ${maxRate} mm/min (machine limit)`);
     if (s <= 0) warnings.push(`"${op.name}": power is 0, nothing will be marked`);
     const passes = Math.max(1, Math.round(op.passes) || 1);
     const paths = layerPaths.get(op.layer);

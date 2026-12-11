@@ -15,7 +15,7 @@ const op = (o) => newOp({ layer: '#ff0000', ...o });
 
 test('cut: header, M4 dynamic power, F in mm/min, passes repeat the path, footer', () => {
   const { s } = sceneWith([rect(0, 0, 10, 10, '#ff0000')]);
-  const job = generateJob({ objects: s.objects, ops: [op({ mode: 'cut', power: 1000, speed: 100, passes: 3 })], bed });
+  const job = generateJob({ objects: s.objects, ops: [op({ mode: 'cut', power: 1000, speed: 6000, passes: 3 })], bed });
   const L = job.lines;
   assert.deepEqual(L.slice(0, 4), ['; WebGRBL job', 'G21', 'G90', 'M5']);
   assert.ok(L.includes('M4 S0'));
@@ -36,9 +36,9 @@ test('feed and power are modal: only emitted when they change', () => {
 
 test('speed above the machine limit is capped and reported', () => {
   const { s } = sceneWith([rect(0, 0, 10, 10, '#ff0000')]);
-  const job = generateJob({ objects: s.objects, ops: [op({ mode: 'cut', speed: 1000 })], bed, maxRate: 10000 });
+  const job = generateJob({ objects: s.objects, ops: [op({ mode: 'cut', speed: 60000 })], bed, maxRate: 10000 });
   assert.ok(job.lines.some((l) => /F10000/.test(l)));
-  assert.ok(job.warnings.some((w) => /capped to 167 mm\/s/.test(w)));
+  assert.ok(job.warnings.some((w) => /capped to 10000 mm\/min/.test(w)));
 });
 
 test('power is clamped to the controller maximum', () => {
@@ -144,7 +144,7 @@ test('suggestLayers assigns each unassigned operation a matching layer once', ()
 });
 
 test('opWarnings flags speeds and powers beyond the machine', () => {
-  assert.equal(opWarnings(newOp({ speed: 100, power: 1000 })).length, 0);
-  assert.match(opWarnings(newOp({ speed: 1000 }), { maxRate: 10000 })[0], /above the machine limit of 167 mm\/s/);
+  assert.equal(opWarnings(newOp({ speed: 6000, power: 1000 })).length, 0);
+  assert.match(opWarnings(newOp({ speed: 60000 }), { maxRate: 10000 })[0], /above the machine limit of 10000 mm\/min/);
   assert.match(opWarnings(newOp({ power: 0 }))[0], /will not mark/);
 });

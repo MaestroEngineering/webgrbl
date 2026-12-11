@@ -90,6 +90,7 @@ export class CanvasView {
     c.addEventListener('pointerdown', (e) => {
       c.setPointerCapture(e.pointerId);
       const [px, py] = this.pointer(e);
+      if (this.locked) { this.drag = { mode: 'pan', px, py, ox: this.ox, oy: this.oy }; return; } // job running: view only
       const sel = this.scene.selected;
       if (e.button === 1 || e.button === 2 || e.shiftKey && e.button === 0 && false) {
         this.drag = { mode: 'pan', px, py, ox: this.ox, oy: this.oy };

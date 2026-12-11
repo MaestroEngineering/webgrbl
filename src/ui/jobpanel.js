@@ -12,6 +12,7 @@ const swatch = (layer) => (/^#[0-9a-f]{6}$/i.test(layer) ? layer : '#888');
 
 export function createJobPanel({ $, scene, view, machine, getMachine, getCtrl, log }) {
   let ops = loadOps();
+  let startedAt = 0;
   let job = null, jobError = null, running = false, connected = false, timer = null, lastKey = null;
 
   const layersInScene = () => [...new Set(scene.objects.filter((o) => o.kind === 'vector').flatMap((o) => o.paths.map((p) => p.layer)))];
@@ -35,7 +36,7 @@ export function createJobPanel({ $, scene, view, machine, getMachine, getCtrl, l
           <label>Layer <select class="op-layer">${layerOptions}</select></label>
           <span class="swatch" style="background:${swatch(op.layer)}"></span>
           <label>Power S <input type="number" class="op-power" min="0" max="${machine.sMax}" step="10" value="${op.power}"></label><span class="dim pct"></span>
-          <label>Speed <input type="number" class="op-speed" min="1" step="5" value="${op.speed}"> mm/s</label><span class="dim feedinfo"></span>
+          <label>Speed <input type="number" class="op-speed" min="1" step="100" value="${op.speed}"> mm/min</label><span class="dim feedinfo"></span>
           <label>Passes <input type="number" class="op-passes" min="1" step="1" value="${op.passes}"></label>
           ${op.mode === 'fill' ? `<label>Line interval <input type="number" class="op-interval" min="0.02" step="0.01" value="${op.interval}"> mm</label>` : ''}
         </div>
@@ -47,7 +48,7 @@ export function createJobPanel({ $, scene, view, machine, getMachine, getCtrl, l
 
   function updateCardInfo(card, op) {
     card.querySelector('.pct').textContent = `${Math.round((op.power / machine.sMax) * 100)}%`;
-    card.querySelector('.feedinfo').textContent = `${Math.round(op.speed * 60)} mm/min`;
+    card.querySelector('.feedinfo').textContent = `${(op.speed / 60).toFixed(1)} mm/s`;
     card.querySelector('.opwarn').innerHTML = opWarnings(op, limits()).map((w) => `<div>⚠ ${esc(w)}</div>`).join('');
     card.classList.toggle('off', !op.enabled);
     card.querySelector('.swatch').style.background = swatch(op.layer);
@@ -79,7 +80,7 @@ export function createJobPanel({ $, scene, view, machine, getMachine, getCtrl, l
     ops = ops.filter((o) => o.id != id);
     saveOps(ops); renderOps(); schedule();
   });
-  $('addop').onclick = () => { ops.push(newOp({ name: 'Operation', mode: 'cut', power: 1000, speed: 100 })); saveOps(ops); renderOps(); schedule(); };
+  $('addop').onclick = () => { ops.push(newOp({ name: 'Operation', mode: 'cut', power: 1000, speed: 6000 })); saveOps(ops); renderOps(); schedule(); };
 
   // --- job generation ----------------------------------------------------------
   function schedule() {
@@ -113,6 +114,17 @@ export function createJobPanel({ $, scene, view, machine, getMachine, getCtrl, l
     }
     if (scene.objects.some((o) => o.kind === 'image')) parts.push('<div class="dim">Images are not part of the job yet (raster engraving is next).</div>');
     el.innerHTML = parts.join('');
+  }
+
+  function setProgress(frac, text) {
+    $('jobprogress').value = frac;
+    $('jobpct').textContent = text;
+  }
+  function setRunning(on) {
+    running = on;
+    document.body.classList.toggle('running', on);
+    view.locked = on;
+    updateButtons();
   }
 
   function updateButtons() {
@@ -174,17 +186,18 @@ export function createJobPanel({ $, scene, view, machine, getMachine, getCtrl, l
     const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
     const msg = `Run this job?\n\n${job.stats.lineCount} lines, about ${fmtTime(job.stats.estSeconds)}\nArea: X ${Math.min(...xs).toFixed(1)}…${Math.max(...xs).toFixed(1)}, Y ${Math.min(...ys).toFixed(1)}…${Math.max(...ys).toFixed(1)} mm\n${job.stats.ops.map((o) => `• ${o.name}: ${o.mode}`).join('\n')}\n\nThe laser will fire. Check: material in place, focus set, air assist on, eye protection, and stay with the machine.`;
     if (!confirm(msg)) return;
-    running = true;
-    updateButtons();
+    startedAt = Date.now();
+    setProgress(0, '0%');
+    $('jobprogress').hidden = false;
+    setRunning(true);
     status('Running…');
-    try { ctrl.run(job.lines); } catch (e) { running = false; updateButtons(); status(`Could not start: ${e.message}`, 'bad'); }
+    try { ctrl.run(job.lines); } catch (e) { setRunning(false); status(`Could not start: ${e.message}`, 'bad'); }
   };
 
   $('abortjob').onclick = () => {
     const ctrl = getCtrl();
     ctrl?.softReset();
-    running = false;
-    updateButtons();
+    setRunning(false);
     status('Aborted: laser stopped. The machine may need unlocking or homing before the next move.', 'bad');
   };
 
@@ -205,16 +218,22 @@ export function createJobPanel({ $, scene, view, machine, getMachine, getCtrl, l
   return {
     refresh,
     renderOps,
-    setConnected(on) { connected = on; if (!on) running = false; updateButtons(); },
+    setConnected(on) { connected = on; if (!on && running) setRunning(false); updateButtons(); },
+    get running() { return running; },
     attach(ctrl) {
-      ctrl.on('progress', ({ acked, total }) => status(`Running… ${acked}/${total} lines (${Math.round((acked / total) * 100)}%)`));
-      ctrl.on('done', () => { running = false; updateButtons(); status('Job finished', 'ok'); });
+      ctrl.on('progress', ({ acked, total }) => {
+        const f = acked / total, el = (Date.now() - startedAt) / 1000;
+        const left = f > 0.02 ? el * (1 - f) / f : job?.stats.estSeconds * (1 - f);
+        setProgress(f, `${Math.round(f * 100)}%`);
+        status(`Running… line ${acked} of ${total} · ${fmtTime(el)} elapsed · about ${fmtTime(left)} left`);
+      });
+      ctrl.on('done', () => { setRunning(false); setProgress(1, '100%'); status(`Job finished in ${fmtTime((Date.now() - startedAt) / 1000)}`, 'ok'); });
       ctrl.on('streamError', (e) => {
         ctrl.feedHold(); // stop motion and laser; the controller still has buffered lines
         status(`Stopped on controller error at line ${e.index + 1}: ${e.message}. Held: press Resume to continue or Abort/Reset to cancel.`, 'bad');
       });
-      ctrl.on('alarm', () => { if (running) { running = false; updateButtons(); status('Job stopped by a controller alarm', 'bad'); } });
-      ctrl.on('reset', () => { if (running) { running = false; updateButtons(); status('Controller reset during the job', 'bad'); } });
+      ctrl.on('alarm', () => { if (running) { setRunning(false); status('Job stopped by a controller alarm', 'bad'); } });
+      ctrl.on('reset', () => { if (running) { setRunning(false); status('Controller reset during the job', 'bad'); } });
     },
   };
 }

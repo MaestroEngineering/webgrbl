@@ -204,6 +204,7 @@ const bedCenter = () => { const { bed, origin } = getMachine(); return [origin[0
 const importMsg = (t, bad = false) => { $('importmsg').textContent = t; $('importmsg').className = bad ? 'bad' : 'dim'; };
 
 async function importFiles(files) {
+  if (jobPanel?.running) return importMsg('Import is locked while a job is running', true);
   for (const f of files) {
     const ext = f.name.split('.').pop().toLowerCase();
     try {
@@ -281,7 +282,7 @@ $('pfit').onclick = () => sel() && scene.fitToBed(sel().id, machine.bed, getMach
 $('pdup').onclick = () => sel() && scene.duplicate(sel().id);
 $('pdel').onclick = () => sel() && scene.remove(sel().id);
 // Delete removes the selected object (only when not typing in a field)
-window.addEventListener('keydown', (e) => { if (e.key === 'Delete' && !typingTarget(e.target) && sel()) scene.remove(sel().id); });
+window.addEventListener('keydown', (e) => { if (e.key === 'Delete' && !jobPanel?.running && !typingTarget(e.target) && sel()) scene.remove(sel().id); });
 
 // --- job panel ---------------------------------------------------------------
 jobPanel = createJobPanel({ $, scene, view, machine, getMachine, getCtrl: () => ctrl, log });
