@@ -1,0 +1,15 @@
+services:
+  webgrbl:
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-unknown}
+    container_name: webgrbl
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8087:80"   # cloudflared ingress -> http://localhost:8087
+    # If cloudflared runs in Docker instead, drop `ports` and join its network:
+    # networks: [cloudflared]
+# networks:
+#   cloudflared:
+#     external: true
