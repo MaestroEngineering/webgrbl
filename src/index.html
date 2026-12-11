@@ -37,6 +37,17 @@
   .props { display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; }
   .props label { color:var(--dim); } .props input[type=number] { width:5.5rem; }
   .props label.chk { display:flex; gap:.3rem; align-items:center; }
+  .opcard { border:1px solid var(--line); border-radius:5px; padding:.5rem; margin:.4rem 0; background:#141414; }
+  .opcard.off { opacity:.5; }
+  .ophead { display:flex; gap:.4rem; align-items:center; }
+  .ophead .op-name { width:10rem; font-weight:600; }
+  .ophead .op-del { margin-left:auto; padding:.2rem .5rem; }
+  .oprow { display:flex; gap:.6rem; flex-wrap:wrap; align-items:center; margin-top:.4rem; color:var(--dim); }
+  .oprow input[type=number] { width:5.2rem; }
+  .swatch { display:inline-block; width:.9rem; height:.9rem; border-radius:50%; border:1px solid #555; }
+  .opwarn { color:#e9a23b; font-size:.85rem; }
+  .warn { color:#e9a23b; }
+  #jobsummary { margin-top:.4rem; font-size:.9rem; }
 </style>
 </head>
 <body>
@@ -122,6 +133,24 @@
         <button id="pdel" class="danger">Delete</button>
       </div>
     </div>
+  </section>
+
+  <section style="margin-top:1rem" id="jobsec">
+    <h2>Job <span class="dim" style="text-transform:none;letter-spacing:0">· each operation burns one colour layer; engrave runs first, cut last</span></h2>
+    <div id="ops"></div>
+    <div class="row">
+      <button id="addop">+ Add operation</button>
+      <label class="dim"><input type="checkbox" id="showpath"> Show toolpath on canvas</label>
+    </div>
+    <div class="row">
+      <button id="frame" disabled>Frame</button>
+      <button id="setzero" disabled>Set zero here</button>
+      <button id="dlgcode" disabled>Download G-code</button>
+      <button id="runjob" class="primary" disabled>Run job</button>
+      <button id="abortjob" class="danger" disabled>Abort</button>
+    </div>
+    <div id="jobstatus" class="dim"></div>
+    <div id="jobsummary"></div>
   </section>
 
   <section style="margin-top:1rem">

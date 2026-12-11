@@ -24,6 +24,7 @@ export class CanvasView {
     this.getMachine = getMachine;
     this.s = 1; this.ox = 0; this.oy = 0; // screen = (ox + x*s, oy - y*s)
     this.drag = null;
+    this.job = null; // toolpath preview from generateJob
     this.dirty = false;
     this.fitted = false;
     this.ctx = canvas.getContext('2d');
@@ -214,6 +215,27 @@ export class CanvasView {
         for (const h of this.handles(o)) { const [sx, sy] = this.toScreen(h.x, h.y); ctx.fillRect(sx - 4, sy - 4, 8, 8); }
         ctx.fillStyle = inside ? '#f90' : '#e66';
         ctx.fillText(`${o.w.toFixed(1)} × ${o.h.toFixed(1)} mm${inside ? '' : '  — OUTSIDE BED'}`, x0, y0 - 5);
+      }
+    }
+
+    // toolpath preview
+    if (this.job) {
+      const { burn, travel } = this.job;
+      if (travel.length < 40000) {
+        ctx.strokeStyle = 'rgba(160,160,160,0.35)'; ctx.lineWidth = 0.6; ctx.setLineDash([2, 3]);
+        ctx.beginPath();
+        for (const [x0, y0, x1, y1] of travel) { const [a, b] = this.toScreen(x0, y0), [c, d] = this.toScreen(x1, y1); ctx.moveTo(a, b); ctx.lineTo(c, d); }
+        ctx.stroke(); ctx.setLineDash([]);
+      }
+      const colors = { fill: 'rgba(120,200,255,0.55)', score: 'rgba(255,183,77,0.9)', cut: 'rgba(255,82,82,0.95)' };
+      for (const mode of ['fill', 'score', 'cut']) {
+        ctx.strokeStyle = colors[mode]; ctx.lineWidth = mode === 'fill' ? 0.8 : 1.4;
+        ctx.beginPath();
+        for (const b of burn) {
+          if (b.mode !== mode) continue;
+          b.pts.forEach((pt, i) => { const [sx, sy] = this.toScreen(pt[0], pt[1]); i ? ctx.lineTo(sx, sy) : ctx.moveTo(sx, sy); });
+        }
+        ctx.stroke();
       }
     }
 

@@ -1,13 +1,15 @@
 import { WebSerialTransport } from './grbl/serial.js';
 import { GrblController } from './grbl/controller.js';
 import { Scene, fitsBed } from './canvas/scene.js';
+import { createJobPanel } from './ui/jobpanel.js';
 import { CanvasView } from './canvas/view.js';
 import { parseDxf } from './dxf/parse.js';
 import { parseSvg } from './svg/parse.js';
 import { chainPaths } from './dxf/chain.js';
 import { DEFAULT_BED, KEY_JOGS, clampJogStep, edgeDistance, inBed, keyFeed } from './grbl/jogging.js';
 
-const machine = { bed: { ...DEFAULT_BED }, maxRate: 10000 };
+const machine = { bed: { ...DEFAULT_BED }, maxRate: 10000, sMax: 1000, accel: 500, laserMode: null };
+let jobPanel = null;
 
 const $ = (id) => document.getElementById(id);
 $('version').textContent = window.__WEBGRBL_VERSION__ ?? 'dev';
@@ -78,10 +80,12 @@ $('connect').onclick = async () => {
       const p = s.wpos ?? [];
       ['px', 'py', 'pz'].forEach((id, i) => ($(id).textContent = p[i] !== undefined ? p[i].toFixed(3) : '-'));
     });
-    transport.onClose = () => { held = null; ctrl?.stopPolling(); setConnected(false); log('err', 'Port closed'); };
+    jobPanel?.attach(ctrl);
+    transport.onClose = () => { held = null; jobPanel?.setConnected(false); ctrl?.stopPolling(); setConnected(false); log('err', 'Port closed'); };
     transport.onError = (e) => log('err', `Serial error: ${e.message}`);
     await transport.connect();
     setConnected(true);
+    jobPanel?.setConnected(true);
     log('rx', `Opened port at ${transport.baudRate} baud`);
     ctrl.startPolling();
     // GRBL may not greet on open; poke it so we see status immediately.
@@ -90,6 +94,10 @@ $('connect').onclick = async () => {
     ctrl.readSettings().then((st) => {
       machine.bed = { x: st[130] || DEFAULT_BED.x, y: st[131] || DEFAULT_BED.y };
       machine.maxRate = st[110] || 10000;
+      machine.sMax = st[30] || 1000;
+      machine.laserMode = st[32] ?? null;
+      machine.accel = Math.min(st[120] || 500, st[121] || 500);
+      jobPanel?.renderOps(); jobPanel?.refresh();
       log('rx', `Bed ${machine.bed.x} × ${machine.bed.y} mm, max rate ${machine.maxRate} mm/min`);
     }).catch((e) => log('err', `Could not read settings: ${e.message}`));
   } catch (e) {
@@ -97,7 +105,7 @@ $('connect').onclick = async () => {
     setConnected(false);
   }
 };
-$('disconnect').onclick = async () => { ctrl?.stopPolling(); await transport?.disconnect(); };
+$('disconnect').onclick = async () => { jobPanel?.setConnected(false); ctrl?.stopPolling(); await transport?.disconnect(); };
 
 // --- commands --------------------------------------------------------------
 async function send(cmd) {
@@ -274,3 +282,8 @@ $('pdup').onclick = () => sel() && scene.duplicate(sel().id);
 $('pdel').onclick = () => sel() && scene.remove(sel().id);
 // Delete removes the selected object (only when not typing in a field)
 window.addEventListener('keydown', (e) => { if (e.key === 'Delete' && !typingTarget(e.target) && sel()) scene.remove(sel().id); });
+
+// --- job panel ---------------------------------------------------------------
+jobPanel = createJobPanel({ $, scene, view, machine, getMachine, getCtrl: () => ctrl, log });
+// Arrow keys on a focused <select> would change it instead of jogging; release focus after a choice.
+document.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT') e.target.blur(); });
