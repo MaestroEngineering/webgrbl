@@ -45,6 +45,7 @@ export class GrblController {
     if (/^[EWIDV] \(\d+\) \S+:/.test(line)) { this.log('fw', line); return; }
     const status = parseStatus(line);
     if (status) {
+      this.lastRawStatus = line;
       this.applyStatus(status);
       this.emit('status', this.status);
       return;

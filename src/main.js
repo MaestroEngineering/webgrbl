@@ -1,6 +1,6 @@
 import { WebSerialTransport } from './grbl/serial.js';
 import { GrblController } from './grbl/controller.js';
-import { DEFAULT_BED, KEY_JOGS, clampJogStep, edgeDistance, keyFeed } from './grbl/jogging.js';
+import { DEFAULT_BED, KEY_JOGS, clampJogStep, edgeDistance, inBed, keyFeed } from './grbl/jogging.js';
 
 const machine = { bed: { ...DEFAULT_BED }, maxRate: 10000 };
 
@@ -41,6 +41,7 @@ $('savelog').onclick = () => {
 };
 
 // --- connection -----------------------------------------------------------
+let firstStatusLogged = false;
 let transport = null;
 let ctrl = null;
 
@@ -64,6 +65,10 @@ $('connect').onclick = async () => {
     ctrl.on('status', (s) => {
       $('state').textContent = s.state + (s.substate !== null ? `:${s.substate}` : '');
       $('state').className = s.state === 'Alarm' ? 'bad' : s.state === 'Idle' ? 'ok' : '';
+      const fmt3 = (a) => (a ? a.map((v) => v.toFixed(3)).join(', ') : '-');
+      $('mpos').textContent = fmt3(s.mpos);
+      $('wco').textContent = fmt3(ctrl.wco);
+      if (!firstStatusLogged) { firstStatusLogged = true; log('fw', `first status report: ${ctrl.lastRawStatus}`); }
       const p = s.wpos ?? [];
       ['px', 'py', 'pz'].forEach((id, i) => ($(id).textContent = p[i] !== undefined ? p[i].toFixed(3) : '-'));
     });
@@ -103,6 +108,9 @@ $('resume').onclick = () => ctrl.cycleStart();
 $('reset').onclick = () => ctrl.softReset();
 
 // --- jog -------------------------------------------------------------------
+function outsideBedMessage(mpos) {
+  return `Jog blocked: reported machine position (${mpos.map((v) => v.toFixed(3)).join(', ')}) is outside the expected 0–${machine.bed.x} × 0–${machine.bed.y} mm range, so bed limits can't be trusted. Type $J= commands in the console instead.`;
+}
 const feedSlow = () => Number($('feedslow').value) || 1000;
 const feedRapid = () => Number($('feedrapid').value) || 8000;
 
@@ -112,8 +120,10 @@ document.querySelectorAll('[data-jog]').forEach((b) => {
     const step = Number($('step').value);
     const mpos = ctrl.status?.mpos;
     if (!mpos) { log('err', 'Position not known yet'); return; }
+    if (!inBed(mpos, machine.bed)) { log('err', outsideBedMessage(mpos)); return; }
     const move = clampJogStep(mpos, { x: dx * step, y: dy * step }, machine.bed);
-    if (!Object.keys(move).length) { log('err', 'At the bed edge'); return; }
+    log('fw', `pad jog: MPos ${mpos.map((v) => v.toFixed(3)).join(', ')}, bed ${machine.bed.x}×${machine.bed.y}, wanted ${JSON.stringify({ x: dx * step, y: dy * step })}, allowed ${JSON.stringify(move)}`);
+    if (!Object.keys(move).length) { log('err', 'Jog blocked: no room before the bed edge (see MPos above)'); return; }
     try { await ctrl.jog({ ...move, feed: keyFeed({ shift: true, slow: feedSlow(), rapid: feedRapid(), maxRate: machine.maxRate }) }); }
     catch (e) { log('err', e.message); }
   };
@@ -131,7 +141,9 @@ function startHoldJog(key, shift) {
     // not while running, holding, homing or in alarm
     return log('err', `Jog ignored: machine state is ${s.state}${s.state === 'Alarm' ? ' (press Unlock or Home)' : ''}`);
   }
+  if (!inBed(s.mpos, machine.bed)) return log('err', outsideBedMessage(s.mpos));
   const dist = edgeDistance(s.mpos, axis, sign, machine.bed);
+  log('fw', `key jog ${axis.toUpperCase()}${sign > 0 ? '+' : '-'}: MPos ${s.mpos.map((v) => v.toFixed(3)).join(', ')}, bed ${machine.bed.x}×${machine.bed.y}, room ${dist.toFixed(1)} mm`);
   if (dist < 0.05) return log('err', `Jog ignored: already at the ${axis.toUpperCase()}${sign > 0 ? '+' : '-'} bed edge`);
   const feed = keyFeed({ shift, slow: feedSlow(), rapid: feedRapid(), maxRate: machine.maxRate });
   held = key;

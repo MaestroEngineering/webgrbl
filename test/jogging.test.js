@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { edgeDistance, clampJogStep, keyFeed, KEY_JOGS, EDGE_MARGIN } from '../src/grbl/jogging.js';
+import { inBed, edgeDistance, clampJogStep, keyFeed, KEY_JOGS, EDGE_MARGIN } from '../src/grbl/jogging.js';
 
 const bed = { x: 400, y: 415 };
 
@@ -38,4 +38,11 @@ test('keyFeed: shift is rapid, capped at the machine max', () => {
   assert.equal(keyFeed({ shift: false, slow: 1000, rapid: 8000 }), 1000);
   assert.equal(keyFeed({ shift: true, slow: 1000, rapid: 8000 }), 8000);
   assert.equal(keyFeed({ shift: true, slow: 1000, rapid: 20000, maxRate: 10000 }), 10000);
+});
+
+test('inBed accepts positions inside the bed and rejects other coordinate ranges', () => {
+  assert.equal(inBed([3, 3, 0], bed), true);
+  assert.equal(inBed([400, 415], bed), true);
+  assert.equal(inBed([-397, -412], bed), false); // negative machine space
+  assert.equal(inBed([250, 500], bed), false);
 });

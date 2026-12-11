@@ -7,6 +7,15 @@ export const EDGE_MARGIN = 1; // mm kept clear of each end (also keeps off the h
 
 const IDX = { x: 0, y: 1 };
 
+/**
+ * True if the reported machine position lies inside the bed (0..bed). If the
+ * firmware reports positions in some other range (e.g. negative space), the
+ * bed limits here are meaningless and jogging must be refused, not guessed.
+ */
+export function inBed(pos, bed = DEFAULT_BED, tol = 1) {
+  return pos[0] >= -tol && pos[0] <= bed.x + tol && pos[1] >= -tol && pos[1] <= bed.y + tol;
+}
+
 /** Distance available from pos (machine coords) in direction sign (+1/-1) on axis. */
 export function edgeDistance(pos, axis, sign, bed = DEFAULT_BED) {
   const p = pos[IDX[axis]];
