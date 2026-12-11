@@ -5,17 +5,102 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WebGRBL</title>
 <style>
-  body { font: 16px system-ui, sans-serif; background: #111; color: #eee; max-width: 40rem; margin: 3rem auto; padding: 0 1rem; }
-  h1 { margin-bottom: .25rem; }
-  .ok { color: #6c6; } .bad { color: #e66; }
-  ul { list-style: none; padding: 0; }
-  small { color: #888; }
+  :root { --bg:#111; --panel:#1a1a1a; --line:#2c2c2c; --fg:#eee; --dim:#888; --ok:#6c6; --bad:#e66; --acc:#f90; }
+  * { box-sizing: border-box; }
+  body { font: 15px system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 1rem; }
+  header { display:flex; align-items:baseline; gap:1rem; flex-wrap:wrap; }
+  h1 { margin: 0; font-size: 1.4rem; }
+  small, .dim { color: var(--dim); }
+  .ok { color: var(--ok); } .bad { color: var(--bad); }
+  ul#status { list-style:none; padding:0; margin:.5rem 0; display:flex; gap:1.5rem; flex-wrap:wrap; }
+  .grid { display:grid; grid-template-columns: 20rem 1fr; gap:1rem; margin-top:1rem; }
+  @media (max-width: 800px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--panel); border:1px solid var(--line); border-radius:6px; padding:.75rem; }
+  h2 { margin:0 0 .5rem; font-size:.85rem; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); }
+  button, select, input { font: inherit; background:#262626; color:var(--fg); border:1px solid #3a3a3a; border-radius:4px; padding:.4rem .7rem; }
+  button { cursor:pointer; } button:hover:not(:disabled) { border-color: var(--acc); } button:disabled { opacity:.4; cursor:default; }
+  button.danger { border-color:#733; } button.primary { background:#3a2a10; border-color:var(--acc); }
+  .row { display:flex; gap:.4rem; flex-wrap:wrap; margin:.4rem 0; align-items:center; }
+  .pos { font: 1.1rem ui-monospace, monospace; display:grid; grid-template-columns:auto 1fr; gap:.1rem .8rem; }
+  #state { font-weight:600; }
+  .pad { display:grid; grid-template-columns:repeat(3,3.2rem); gap:.3rem; justify-content:start; margin:.5rem 0; }
+  .pad button { padding:.6rem 0; }
+  #log { height: 22rem; overflow:auto; background:#0b0b0b; border:1px solid var(--line); border-radius:4px; padding:.5rem; font: 13px ui-monospace, monospace; white-space:pre-wrap; }
+  #log .tx { color: var(--acc); } #log .rx { color:#bbb; } #log .err { color: var(--bad); }
+  #cmd { flex:1; min-width:10rem; font-family: ui-monospace, monospace; }
 </style>
 </head>
 <body>
-<h1>WebGRBL</h1>
-<small>Browser GRBL sender for the Creality Falcon 5 · build <span id="version"></span></small>
+<header>
+  <h1>WebGRBL</h1>
+  <small>Browser GRBL sender for the Creality Falcon 5 · build <span id="version"></span></small>
+</header>
 <ul id="status"></ul>
+
+<div class="grid">
+  <div>
+    <section>
+      <h2>Connection</h2>
+      <div class="row">
+        <select id="baud"><option>115200</option><option>230400</option><option>57600</option><option>9600</option></select>
+        <button id="connect" class="primary">Connect</button>
+        <button id="disconnect" disabled>Disconnect</button>
+      </div>
+      <div class="dim" id="conninfo">Not connected</div>
+    </section>
+
+    <section style="margin-top:1rem">
+      <h2>Machine</h2>
+      <div class="pos">
+        <span class="dim">State</span><span id="state">-</span>
+        <span class="dim">X</span><span id="px">-</span>
+        <span class="dim">Y</span><span id="py">-</span>
+        <span class="dim">Z</span><span id="pz">-</span>
+      </div>
+      <div class="row">
+        <button id="home" disabled>Home ($H)</button>
+        <button id="unlock" disabled>Unlock ($X)</button>
+      </div>
+      <div class="row">
+        <button id="hold" disabled>Hold</button>
+        <button id="resume" disabled>Resume</button>
+        <button id="reset" class="danger" disabled>Reset</button>
+      </div>
+    </section>
+
+    <section style="margin-top:1rem">
+      <h2>Jog</h2>
+      <div class="row">
+        <label class="dim">Step <select id="step"><option>0.1</option><option>1</option><option selected>10</option><option>50</option><option>100</option></select> mm</label>
+        <label class="dim">Feed <input id="jogfeed" type="number" value="3000" min="10" step="100" style="width:5.5rem"> mm/min</label>
+      </div>
+      <div class="pad">
+        <span></span><button data-jog="0,1" disabled>Y+</button><span></span>
+        <button data-jog="-1,0" disabled>X−</button><button id="jogstop" disabled>■</button><button data-jog="1,0" disabled>X+</button>
+        <span></span><button data-jog="0,-1" disabled>Y−</button><span></span>
+      </div>
+      <div class="dim">Jogging is relative; machine must be homed or zeroed first.</div>
+    </section>
+  </div>
+
+  <section>
+    <h2>Console</h2>
+    <div id="log"></div>
+    <div class="row">
+      <input id="cmd" placeholder="Type a command, e.g. $$" autocomplete="off" spellcheck="false" disabled>
+      <button id="send" disabled>Send</button>
+    </div>
+    <div class="row">
+      <button data-q="$I" disabled>$I info</button>
+      <button data-q="$$" disabled>$$ settings</button>
+      <button data-q="$#" disabled>$# offsets</button>
+      <button data-q="$G" disabled>$G state</button>
+      <button id="savelog">Save log</button>
+      <button id="clearlog">Clear</button>
+    </div>
+  </section>
+</div>
+
 <script src="version.js"></script>
 <script type="module" src="main.js"></script>
 </body>

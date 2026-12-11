@@ -13,6 +13,7 @@ export class FakeGrbl {
     this.overflowed = false;
     this.maxBuffered = 0;
     this.state = 'Idle';
+    this.settings = { 22: 1, 30: 1000, 32: 1, 130: 400, 131: 415, 132: 0 };
     this.onLine = () => {};
   }
 
@@ -23,7 +24,7 @@ export class FakeGrbl {
 
   write(data) {
     for (const ch of data) {
-      if (ch === '?' || ch === '!' || ch === '~' || ch === '\x18') {
+      if (ch === '?' || ch === '!' || ch === '~' || ch === '\x18' || ch === '\x85') {
         this.realtime.push(ch);
         if (ch === '?') this.onLine(`<${this.state}|MPos:0.000,0.000,0.000|FS:0,0>`);
         if (ch === '!') this.state = 'Hold:0';
@@ -53,6 +54,17 @@ export class FakeGrbl {
     const line = this.queue.shift();
     if (line === undefined) return false;
     this.executed.push(line);
+    if (line === '$$') {
+      for (const [k, v] of Object.entries(this.settings)) this.onLine(`$${k}=${v}`);
+      this.onLine('ok');
+      return true;
+    }
+    if (line === '$I') {
+      this.onLine('[VER:1.1h.20190825:Fake]');
+      this.onLine('[OPT:V,15,128]');
+      this.onLine('ok');
+      return true;
+    }
     this.onLine(this.badPattern.test(line) ? 'error:20' : 'ok');
     return true;
   }
