@@ -27,11 +27,16 @@ export function clampJogStep(pos, step, bed = DEFAULT_BED) {
   return out;
 }
 
+// Keyed by KeyboardEvent.code (physical key), so Shift and non-QWERTY layouts don't matter.
 export const KEY_JOGS = {
   ArrowRight: { axis: 'x', sign: 1 },
   ArrowLeft: { axis: 'x', sign: -1 },
   ArrowUp: { axis: 'y', sign: 1 },
   ArrowDown: { axis: 'y', sign: -1 },
+  KeyD: { axis: 'x', sign: 1 },
+  KeyA: { axis: 'x', sign: -1 },
+  KeyW: { axis: 'y', sign: 1 },
+  KeyS: { axis: 'y', sign: -1 },
 };
 
 /** Feed for a keyboard jog: Shift = rapid, otherwise slow. Never above the machine max. */

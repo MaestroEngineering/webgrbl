@@ -126,10 +126,13 @@ let held = null; // key currently jogging
 function startHoldJog(key, shift) {
   const { axis, sign } = KEY_JOGS[key];
   const s = ctrl.status;
-  if (!s?.mpos) return log('err', 'Position not known yet');
-  if (s.state !== 'Idle') return; // not while running, holding, homing or in alarm
+  if (!s?.mpos) return log('err', 'Jog ignored: no position report from the machine yet');
+  if (s.state !== 'Idle') {
+    // not while running, holding, homing or in alarm
+    return log('err', `Jog ignored: machine state is ${s.state}${s.state === 'Alarm' ? ' (press Unlock or Home)' : ''}`);
+  }
   const dist = edgeDistance(s.mpos, axis, sign, machine.bed);
-  if (dist < 0.05) return;
+  if (dist < 0.05) return log('err', `Jog ignored: already at the ${axis.toUpperCase()}${sign > 0 ? '+' : '-'} bed edge`);
   const feed = keyFeed({ shift, slow: feedSlow(), rapid: feedRapid(), maxRate: machine.maxRate });
   held = key;
   try {
@@ -147,12 +150,12 @@ function stopHoldJog() {
 
 const typingTarget = (t) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(t?.tagName);
 window.addEventListener('keydown', (e) => {
-  if (!ctrl || !(e.key in KEY_JOGS) || typingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (!ctrl || !(e.code in KEY_JOGS) || typingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
   e.preventDefault();
   if (e.repeat || held || $('connect').disabled === false) return;
-  startHoldJog(e.key, e.shiftKey);
+  startHoldJog(e.code, e.shiftKey);
 });
-window.addEventListener('keyup', (e) => { if (e.key === held) stopHoldJog(); });
+window.addEventListener('keyup', (e) => { if (e.code === held) stopHoldJog(); });
 // Safety: if focus leaves the page, a key-up may never arrive. Stop immediately.
 window.addEventListener('blur', stopHoldJog);
 document.addEventListener('visibilitychange', () => { if (document.hidden) stopHoldJog(); });

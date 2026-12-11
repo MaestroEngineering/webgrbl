@@ -26,9 +26,12 @@ test('clampJogStep shortens steps that would leave the bed and drops axes with n
   assert.deepEqual(clampJogStep([400, 100, 0], { x: 10 }, bed), {});
 });
 
-test('arrow keys map to axes and directions', () => {
+test('arrow keys and WASD map to the same axes and directions', () => {
   assert.deepEqual(KEY_JOGS.ArrowRight, { axis: 'x', sign: 1 });
   assert.deepEqual(KEY_JOGS.ArrowDown, { axis: 'y', sign: -1 });
+  for (const [wasd, arrow] of [['KeyD', 'ArrowRight'], ['KeyA', 'ArrowLeft'], ['KeyW', 'ArrowUp'], ['KeyS', 'ArrowDown']]) {
+    assert.deepEqual(KEY_JOGS[wasd], KEY_JOGS[arrow]);
+  }
 });
 
 test('keyFeed: shift is rapid, capped at the machine max', () => {
