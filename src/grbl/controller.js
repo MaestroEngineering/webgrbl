@@ -40,6 +40,9 @@ export class GrblController {
   log(dir, text) { this.emit('line', { dir, text }); }
 
   handleLine(line) {
+    line = line.replace(/\x1b\[[0-9;]*m/g, ''); // strip ANSI colour codes
+    // ESP-IDF debug output interleaved on the serial line, e.g. "E (249220) gpio: ..."
+    if (/^[EWIDV] \(\d+\) \S+:/.test(line)) { this.log('fw', line); return; }
     const status = parseStatus(line);
     if (status) {
       this.applyStatus(status);

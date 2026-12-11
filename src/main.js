@@ -1,5 +1,8 @@
 import { WebSerialTransport } from './grbl/serial.js';
 import { GrblController } from './grbl/controller.js';
+import { DEFAULT_BED, KEY_JOGS, clampJogStep, edgeDistance, keyFeed } from './grbl/jogging.js';
+
+const machine = { bed: { ...DEFAULT_BED }, maxRate: 10000 };
 
 const $ = (id) => document.getElementById(id);
 $('version').textContent = window.__WEBGRBL_VERSION__ ?? 'dev';
@@ -64,7 +67,7 @@ $('connect').onclick = async () => {
       const p = s.wpos ?? [];
       ['px', 'py', 'pz'].forEach((id, i) => ($(id).textContent = p[i] !== undefined ? p[i].toFixed(3) : '-'));
     });
-    transport.onClose = () => { ctrl?.stopPolling(); setConnected(false); log('err', 'Port closed'); };
+    transport.onClose = () => { held = null; ctrl?.stopPolling(); setConnected(false); log('err', 'Port closed'); };
     transport.onError = (e) => log('err', `Serial error: ${e.message}`);
     await transport.connect();
     setConnected(true);
@@ -72,6 +75,12 @@ $('connect').onclick = async () => {
     ctrl.startPolling();
     // GRBL may not greet on open; poke it so we see status immediately.
     ctrl.requestStatus();
+    // Learn the real bed size and speed limit from the controller.
+    ctrl.readSettings().then((st) => {
+      machine.bed = { x: st[130] || DEFAULT_BED.x, y: st[131] || DEFAULT_BED.y };
+      machine.maxRate = st[110] || 10000;
+      log('rx', `Bed ${machine.bed.x} × ${machine.bed.y} mm, max rate ${machine.maxRate} mm/min`);
+    }).catch((e) => log('err', `Could not read settings: ${e.message}`));
   } catch (e) {
     log('err', `Connect failed: ${e.message}`);
     setConnected(false);
@@ -94,15 +103,59 @@ $('resume').onclick = () => ctrl.cycleStart();
 $('reset').onclick = () => ctrl.softReset();
 
 // --- jog -------------------------------------------------------------------
+const feedSlow = () => Number($('feedslow').value) || 1000;
+const feedRapid = () => Number($('feedrapid').value) || 8000;
+
 document.querySelectorAll('[data-jog]').forEach((b) => {
   b.onclick = async () => {
     const [dx, dy] = b.dataset.jog.split(',').map(Number);
     const step = Number($('step').value);
-    const feed = Number($('jogfeed').value) || 1000;
-    const move = {};
-    if (dx) move.x = dx * step;
-    if (dy) move.y = dy * step;
-    try { await ctrl.jog({ ...move, feed }); } catch (e) { log('err', e.message); }
+    const mpos = ctrl.status?.mpos;
+    if (!mpos) { log('err', 'Position not known yet'); return; }
+    const move = clampJogStep(mpos, { x: dx * step, y: dy * step }, machine.bed);
+    if (!Object.keys(move).length) { log('err', 'At the bed edge'); return; }
+    try { await ctrl.jog({ ...move, feed: keyFeed({ shift: true, slow: feedSlow(), rapid: feedRapid(), maxRate: machine.maxRate }) }); }
+    catch (e) { log('err', e.message); }
   };
 });
 $('jogstop').onclick = () => ctrl.jogCancel();
+
+// --- keyboard jog: hold an arrow to move, release to stop -------------------
+let held = null; // key currently jogging
+
+function startHoldJog(key, shift) {
+  const { axis, sign } = KEY_JOGS[key];
+  const s = ctrl.status;
+  if (!s?.mpos) return log('err', 'Position not known yet');
+  if (s.state !== 'Idle') return; // not while running, holding, homing or in alarm
+  const dist = edgeDistance(s.mpos, axis, sign, machine.bed);
+  if (dist < 0.05) return;
+  const feed = keyFeed({ shift, slow: feedSlow(), rapid: feedRapid(), maxRate: machine.maxRate });
+  held = key;
+  try {
+    ctrl.jog({ [axis]: sign * dist, feed }).catch((e) => log('err', e.message));
+  } catch (e) {
+    held = null;
+    log('err', e.message);
+  }
+}
+function stopHoldJog() {
+  if (!held) return;
+  held = null;
+  ctrl.jogCancel();
+}
+
+const typingTarget = (t) => ['INPUT', 'SELECT', 'TEXTAREA'].includes(t?.tagName);
+window.addEventListener('keydown', (e) => {
+  if (!ctrl || !(e.key in KEY_JOGS) || typingTarget(e.target) || e.ctrlKey || e.altKey || e.metaKey) return;
+  e.preventDefault();
+  if (e.repeat || held || $('connect').disabled === false) return;
+  startHoldJog(e.key, e.shiftKey);
+});
+window.addEventListener('keyup', (e) => { if (e.key === held) stopHoldJog(); });
+// Safety: if focus leaves the page, a key-up may never arrive. Stop immediately.
+window.addEventListener('blur', stopHoldJog);
+document.addEventListener('visibilitychange', () => { if (document.hidden) stopHoldJog(); });
+// Don't leave focus on form controls, where arrow keys would change the value instead of jogging.
+$('step').onchange = (e) => e.target.blur();
+['feedslow', 'feedrapid'].forEach((id) => ($(id).onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); }));

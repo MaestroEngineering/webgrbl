@@ -118,3 +118,15 @@ test('alarm lines are surfaced with a description', () => {
   assert.equal(alarm, 'ALARM:1');
   assert.match(log.at(-1).text, /Hard limit/);
 });
+
+test('ANSI colour codes are stripped and ESP-IDF debug lines are logged as firmware noise', async () => {
+  const { grbl, ctrl, log } = rig();
+  const p = ctrl.command('$H');
+  grbl.onLine('\x1b[0;31mE (249220) gpio: gpio_isr_handler_remove(480): not installed\x1b[0m');
+  grbl.tick();
+  assert.deepEqual(await p, []); // noise must not leak into the command's result lines
+  const fw = log.find((l) => l.dir === 'fw');
+  assert.ok(fw);
+  assert.equal(fw.text.includes('\x1b'), false);
+  assert.match(fw.text, /^E \(249220\) gpio:/);
+});
