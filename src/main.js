@@ -1,5 +1,9 @@
 import { WebSerialTransport } from './grbl/serial.js';
 import { GrblController } from './grbl/controller.js';
+import { Scene, fitsBed } from './canvas/scene.js';
+import { CanvasView } from './canvas/view.js';
+import { parseDxf } from './dxf/parse.js';
+import { chainPaths } from './dxf/chain.js';
 import { DEFAULT_BED, KEY_JOGS, clampJogStep, edgeDistance, inBed, keyFeed } from './grbl/jogging.js';
 
 const machine = { bed: { ...DEFAULT_BED }, maxRate: 10000 };
@@ -63,6 +67,7 @@ $('connect').onclick = async () => {
     ctrl.on('line', ({ dir, text }) => log(dir, text));
     ctrl.on('alarm', () => {});
     ctrl.on('status', (s) => {
+      view?.invalidate();
       $('state').textContent = s.state + (s.substate !== null ? `:${s.substate}` : '');
       $('state').className = s.state === 'Alarm' ? 'bad' : s.state === 'Idle' ? 'ok' : '';
       const fmt3 = (a) => (a ? a.map((v) => v.toFixed(3)).join(', ') : '-');
@@ -174,3 +179,90 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) stopH
 // Don't leave focus on form controls, where arrow keys would change the value instead of jogging.
 $('step').onchange = (e) => e.target.blur();
 ['feedslow', 'feedrapid'].forEach((id) => ($(id).onkeydown = (e) => { if (e.key === 'Enter') e.target.blur(); }));
+
+// --- canvas ----------------------------------------------------------------
+const scene = new Scene();
+let view = null;
+const getMachine = () => {
+  const wco = ctrl?.wco ?? [0, 0, 0];
+  const origin = [-wco[0], -wco[1]]; // bed lower-left in work coordinates
+  const head = ctrl?.status?.wpos ? [ctrl.status.wpos[0], ctrl.status.wpos[1]] : null;
+  return { bed: machine.bed, origin, head };
+};
+view = new CanvasView($('bedcanvas'), scene, getMachine);
+
+const bedCenter = () => { const { bed, origin } = getMachine(); return [origin[0] + bed.x / 2, origin[1] + bed.y / 2]; };
+const importMsg = (t, bad = false) => { $('importmsg').textContent = t; $('importmsg').className = bad ? 'bad' : 'dim'; };
+
+async function importFiles(files) {
+  for (const f of files) {
+    const ext = f.name.split('.').pop().toLowerCase();
+    try {
+      if (ext === 'dxf') {
+        const r = parseDxf(await f.text());
+        const paths = chainPaths(r.paths);
+        if (!paths.length) throw new Error('no usable geometry found');
+        const o = scene.addVector(f.name, paths, bedCenter());
+        const closed = paths.filter((p) => p.closed).length;
+        importMsg(`${f.name}: ${paths.length} paths (${closed} closed), ${o.w.toFixed(1)} × ${o.h.toFixed(1)} mm, units ${r.units}${r.warnings.length ? ' — ' + r.warnings.join('; ') : ''}`, r.warnings.length > 0);
+        for (const w of r.warnings) log('err', `${f.name}: ${w}`);
+      } else if (/^(png|jpe?g|webp|gif|bmp)$/.test(ext)) {
+        const o = scene.addImage(f.name, await createImageBitmap(f), bedCenter());
+        importMsg(`${f.name}: ${o.w.toFixed(1)} × ${o.h.toFixed(1)} mm (resize with the handles or W/H)`);
+      } else {
+        importMsg(`${f.name}: unsupported file type (use DXF or an image)`, true);
+      }
+    } catch (e) {
+      importMsg(`${f.name}: import failed — ${e.message}`, true);
+      log('err', `Import failed (${f.name}): ${e.message}`);
+    }
+  }
+}
+$('import').onclick = () => $('filepick').click();
+$('filepick').onchange = async (e) => { await importFiles([...e.target.files]); e.target.value = ''; };
+const wrap = $('canvaswrap');
+wrap.addEventListener('dragover', (e) => { e.preventDefault(); wrap.classList.add('drop'); });
+wrap.addEventListener('dragleave', () => wrap.classList.remove('drop'));
+wrap.addEventListener('drop', async (e) => { e.preventDefault(); wrap.classList.remove('drop'); await importFiles([...e.dataTransfer.files]); });
+
+// object list + properties
+function renderObjects() {
+  const { bed, origin } = getMachine();
+  const list = $('objlist');
+  list.textContent = '';
+  for (const o of scene.objects) {
+    const b = document.createElement('button');
+    const out = !fitsBed(o, bed, origin);
+    b.className = (o.id === scene.selectedId ? 'sel ' : '') + (out ? 'out' : '');
+    b.textContent = `${o.name}${out ? '  (outside bed)' : ''}`;
+    b.onmousedown = () => scene.select(o.id); // not click: a blur-triggered re-render can swallow the click
+    list.append(b);
+  }
+  if (!scene.objects.length) list.innerHTML = '<span class="dim">No objects yet</span>';
+  const o = scene.selected;
+  $('props').hidden = !o;
+  if (o) {
+    const set = (id, v) => { const el = $(id); if (document.activeElement !== el) el.value = Number(v.toFixed(2)); };
+    set('px_', o.x); set('py_', o.y); set('pw_', o.w); set('ph_', o.h);
+    $('plock').checked = o.lockAspect;
+  }
+}
+scene.onChange(renderObjects);
+renderObjects();
+// Edits apply to the object that was selected when the field gained focus, even if the
+// selection changes before the field's change event fires (e.g. click on another object).
+let editingId = null;
+for (const id of ['px_', 'py_', 'pw_', 'ph_']) $(id).addEventListener('focus', () => { editingId = scene.selectedId; });
+const target = () => scene.byId(editingId ?? scene.selectedId);
+const sel = () => scene.selected;
+$('px_').onchange = (e) => { const o = target(); if (o) scene.moveTo(o.id, Number(e.target.value), o.y); };
+$('py_').onchange = (e) => { const o = target(); if (o) scene.moveTo(o.id, o.x, Number(e.target.value)); };
+$('pw_').onchange = (e) => { const o = target(); if (o) scene.setSize(o.id, { w: Number(e.target.value) }); };
+$('ph_').onchange = (e) => { const o = target(); if (o) scene.setSize(o.id, { h: Number(e.target.value) }); };
+$('plock').onchange = (e) => { if (sel()) { sel().lockAspect = e.target.checked; scene.emit(); } };
+$('pcenter').onclick = () => sel() && scene.center(sel().id, bedCenter());
+$('pfit').onclick = () => sel() && scene.fitToBed(sel().id, machine.bed, getMachine().origin, 5);
+$('pdup').onclick = () => sel() && scene.duplicate(sel().id);
+$('pdel').onclick = () => sel() && scene.remove(sel().id);
+// Delete removes the selected object (only when not typing in a field)
+window.addEventListener('keydown', (e) => { if (e.key === 'Delete' && !typingTarget(e.target) && sel()) scene.remove(sel().id); });

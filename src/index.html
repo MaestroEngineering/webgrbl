@@ -25,9 +25,18 @@
   #state { font-weight:600; }
   .pad { display:grid; grid-template-columns:repeat(3,3.2rem); gap:.3rem; justify-content:start; margin:.5rem 0; }
   .pad button { padding:.6rem 0; }
-  #log { height: 22rem; overflow:auto; background:#0b0b0b; border:1px solid var(--line); border-radius:4px; padding:.5rem; font: 13px ui-monospace, monospace; white-space:pre-wrap; }
+  #log { height: 12rem; overflow:auto; background:#0b0b0b; border:1px solid var(--line); border-radius:4px; padding:.5rem; font: 13px ui-monospace, monospace; white-space:pre-wrap; }
   #log .fw { color:#555; } #log .tx { color: var(--acc); } #log .rx { color:#bbb; } #log .err { color: var(--bad); }
   #cmd { flex:1; min-width:10rem; font-family: ui-monospace, monospace; }
+  #canvaswrap { height: 26rem; border:1px solid var(--line); border-radius:4px; overflow:hidden; margin:.5rem 0; }
+  #bedcanvas { width:100%; height:100%; display:block; touch-action:none; }
+  #canvaswrap.drop { outline:2px dashed var(--acc); outline-offset:-4px; }
+  .objs { display:flex; gap:1rem; flex-wrap:wrap; align-items:flex-start; }
+  #objlist { min-width:12rem; display:flex; flex-direction:column; gap:.25rem; }
+  #objlist button { text-align:left; } #objlist button.sel { border-color:var(--acc); } #objlist .out { color:var(--bad); }
+  .props { display:flex; gap:.4rem; flex-wrap:wrap; align-items:center; }
+  .props label { color:var(--dim); } .props input[type=number] { width:5.5rem; }
+  .props label.chk { display:flex; gap:.3rem; align-items:center; }
 </style>
 </head>
 <body>
@@ -90,7 +99,32 @@
     </section>
   </div>
 
+  <div>
   <section>
+    <h2>Canvas <span class="dim" style="text-transform:none;letter-spacing:0">· drag objects to move, drag corner handles to scale, wheel to zoom, drag empty space to pan, double-click to fit</span></h2>
+    <div class="row">
+      <button id="import" class="primary">Import files…</button>
+      <input id="filepick" type="file" multiple accept=".dxf,image/*" hidden>
+      <span class="dim" id="importmsg">DXF and images (PNG/JPG). You can also drop files on the canvas.</span>
+    </div>
+    <div id="canvaswrap"><canvas id="bedcanvas"></canvas></div>
+    <div class="objs">
+      <div id="objlist"></div>
+      <div id="props" class="props" hidden>
+        <label>X <input id="px_" type="number" step="0.1"></label>
+        <label>Y <input id="py_" type="number" step="0.1"></label>
+        <label>W <input id="pw_" type="number" step="0.1" min="0.1"></label>
+        <label>H <input id="ph_" type="number" step="0.1" min="0.1"></label>
+        <label class="chk"><input id="plock" type="checkbox" checked> lock aspect</label>
+        <button id="pcenter">Center</button>
+        <button id="pfit">Fit to bed</button>
+        <button id="pdup">Duplicate</button>
+        <button id="pdel" class="danger">Delete</button>
+      </div>
+    </div>
+  </section>
+
+  <section style="margin-top:1rem">
     <h2>Console</h2>
     <div id="log"></div>
     <div class="row">
@@ -106,6 +140,7 @@
       <button id="clearlog">Clear</button>
     </div>
   </section>
+  </div>
 </div>
 
 <script src="version.js"></script>
