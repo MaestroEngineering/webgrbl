@@ -3,6 +3,7 @@ import { GrblController } from './grbl/controller.js';
 import { Scene, fitsBed } from './canvas/scene.js';
 import { CanvasView } from './canvas/view.js';
 import { parseDxf } from './dxf/parse.js';
+import { parseSvg } from './svg/parse.js';
 import { chainPaths } from './dxf/chain.js';
 import { DEFAULT_BED, KEY_JOGS, clampJogStep, edgeDistance, inBed, keyFeed } from './grbl/jogging.js';
 
@@ -206,11 +207,18 @@ async function importFiles(files) {
         const closed = paths.filter((p) => p.closed).length;
         importMsg(`${f.name}: ${paths.length} paths (${closed} closed), ${o.w.toFixed(1)} × ${o.h.toFixed(1)} mm, units ${r.units}${r.warnings.length ? ' — ' + r.warnings.join('; ') : ''}`, r.warnings.length > 0);
         for (const w of r.warnings) log('err', `${f.name}: ${w}`);
+      } else if (ext === 'svg') {
+        const r = parseSvg(await f.text());
+        if (!r.paths.length) throw new Error('no usable geometry found' + (r.warnings.length ? ' (' + r.warnings.join('; ') + ')' : ''));
+        const o = scene.addVector(f.name, r.paths, bedCenter());
+        const layers = [...new Set(r.paths.map((p) => p.layer))];
+        importMsg(`${f.name}: ${r.paths.length} paths, ${layers.length} colour layer${layers.length === 1 ? '' : 's'}, ${o.w.toFixed(1)} × ${o.h.toFixed(1)} mm — ${r.note}${r.warnings.length ? ' — ' + r.warnings.join('; ') : ''}`, r.warnings.length > 0);
+        for (const w of r.warnings) log('err', `${f.name}: ${w}`);
       } else if (/^(png|jpe?g|webp|gif|bmp)$/.test(ext)) {
         const o = scene.addImage(f.name, await createImageBitmap(f), bedCenter());
         importMsg(`${f.name}: ${o.w.toFixed(1)} × ${o.h.toFixed(1)} mm (resize with the handles or W/H)`);
       } else {
-        importMsg(`${f.name}: unsupported file type (use DXF or an image)`, true);
+        importMsg(`${f.name}: unsupported file type (use DXF, SVG or an image)`, true);
       }
     } catch (e) {
       importMsg(`${f.name}: import failed — ${e.message}`, true);

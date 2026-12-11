@@ -1,7 +1,17 @@
 import { objectBox, toScene, fitsBed } from './scene.js';
 
 const PALETTE = ['#4fc3f7', '#ffb74d', '#81c784', '#ba68c8', '#e57373', '#fff176', '#4db6ac', '#f06292'];
-const layerColor = (name) => { let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+const layerColor = (name) => {
+  const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(name));
+  if (m) { // SVG colour layers: keep their hue, but lighten dark colours so they show on the dark bed
+    const [r, g, b] = [m[1], m[2], m[3]].map((v) => parseInt(v, 16));
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+    if (lum >= 0.35) return name;
+    const mix = (c) => Math.round(c + (255 - c) * 0.55).toString(16).padStart(2, '0');
+    return `#${mix(r)}${mix(g)}${mix(b)}`;
+  }
+  let h = 0; for (const ch of String(name)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length];
+};
 
 /**
  * Canvas bed view with pan/zoom, selection, move and corner-handle scaling.
